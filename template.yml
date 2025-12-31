@@ -1,0 +1,75 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Spring Boot Lambda - SQS Consumer
+
+Globals:
+  Function:
+    Timeout: 30
+
+Resources:
+  # Lambda Function
+  ProcessOrderFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      FunctionName: processOrder
+      Handler: org.springframework.cloud.function.adapter.aws.FunctionInvoker::handleRequest
+      Runtime: java17
+      MemorySize: 512
+      SnapStart:
+        ApplyOn: PublishedVersions
+      Environment:
+        Variables:
+          MAIN_CLASS: com.example.demo_functions.DemoFunctionsApplication
+      Events:
+        SQSEvent:
+          Type: SQS
+          Properties:
+            Queue: !GetAtt OrderQueue.Arn
+            BatchSize: 10  # Process up to 10 messages at once
+            MaximumBatchingWindowInSeconds: 5  # Wait up to 5 seconds to collect a batch
+      Policies:
+        - SQSSendMessagePolicy:
+            QueueName: !GetAtt DeadLetterQueue.QueueName
+
+  # SQS Queue
+  OrderQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: order-queue
+      VisibilityTimeout: 60  # Should be at least 2x Lambda timeout
+      MessageRetentionPeriod: 345600  # 4 days
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt DeadLetterQueue.Arn
+        maxReceiveCount: 3  # After 3 failed attempts, send to DLQ
+
+  # Dead Letter Queue
+  DeadLetterQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: order-queue-dlq
+      MessageRetentionPeriod: 1209600  # 14 days
+
+Outputs:
+  OrderQueueUrl:
+    Description: "URL of the Order Queue"
+    Value: !Ref OrderQueue
+    Export:
+      Name: !Sub "${AWS::StackName}-OrderQueueUrl"
+
+  OrderQueueArn:
+    Description: "ARN of the Order Queue"
+    Value: !GetAtt OrderQueue.Arn
+
+  DeadLetterQueueUrl:
+    Description: "URL of the Dead Letter Queue"
+    Value: !Ref DeadLetterQueue
+
+  ProcessOrderFunctionArn:
+    Description: "ARN of the Lambda Function"
+    Value: !GetAtt ProcessOrderFunction.Arn
+
+Metadata:
+  BuildMethod: gradle
+  BuildProperties:
+    SkipTests: true
