@@ -7,7 +7,6 @@ Globals:
     Timeout: 30
 
 Resources:
-  # Lambda Function
   ProcessOrderFunction:
     Type: AWS::Serverless::Function
     Properties:
@@ -26,29 +25,28 @@ Resources:
           Type: SQS
           Properties:
             Queue: !GetAtt OrderQueue.Arn
-            BatchSize: 10  # Process up to 10 messages at once
-            MaximumBatchingWindowInSeconds: 5  # Wait up to 5 seconds to collect a batch
+            BatchSize: 10
+            MaximumBatchingWindowInSeconds: 5
       Policies:
+        - AWSLambdaBasicExecutionRole
         - SQSSendMessagePolicy:
             QueueName: !GetAtt DeadLetterQueue.QueueName
 
-  # SQS Queue
   OrderQueue:
     Type: AWS::SQS::Queue
     Properties:
       QueueName: order-queue
-      VisibilityTimeout: 60  # Should be at least 2x Lambda timeout
-      MessageRetentionPeriod: 345600  # 4 days
+      VisibilityTimeout: 60
+      MessageRetentionPeriod: 345600
       RedrivePolicy:
         deadLetterTargetArn: !GetAtt DeadLetterQueue.Arn
-        maxReceiveCount: 3  # After 3 failed attempts, send to DLQ
+        maxReceiveCount: 3
 
-  # Dead Letter Queue
   DeadLetterQueue:
     Type: AWS::SQS::Queue
     Properties:
       QueueName: order-queue-dlq
-      MessageRetentionPeriod: 1209600  # 14 days
+      MessageRetentionPeriod: 1209600
 
 Outputs:
   OrderQueueUrl:
@@ -68,8 +66,3 @@ Outputs:
   ProcessOrderFunctionArn:
     Description: "ARN of the Lambda Function"
     Value: !GetAtt ProcessOrderFunction.Arn
-
-Metadata:
-  BuildMethod: gradle
-  BuildProperties:
-    SkipTests: true
